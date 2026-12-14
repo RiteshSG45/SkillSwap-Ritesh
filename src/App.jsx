@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { BookingModal } from './components/BookingModal.jsx';
 import { ConfirmModal } from './components/ConfirmModal.jsx';
 import { FloatingSidebar } from './components/FloatingSidebar.jsx';
+import { PageSkeleton } from './components/PageSkeleton.jsx';
 import { ScrollProgressBar } from './components/ScrollProgressBar.jsx';
 import { Toast } from './components/Toast.jsx';
 import { MEMBER_STORAGE_KEY, ROLL_NUMBER, STORAGE_KEY } from './data/constants.js';
@@ -22,10 +22,32 @@ import {
   saveState,
 } from './logic/storage.js';
 import { HomePage } from './pages/HomePage.jsx';
-import { MarketplacePage } from './pages/MarketplacePage.jsx';
-import { MentorDeskPage } from './pages/MentorDeskPage.jsx';
-import { MySessionsPage } from './pages/MySessionsPage.jsx';
-import { WalletPage } from './pages/WalletPage.jsx';
+
+const MarketplacePage = lazy(() =>
+  import('./pages/MarketplacePage.jsx').then((m) => ({
+    default: m.MarketplacePage,
+  }))
+);
+const WalletPage = lazy(() =>
+  import('./pages/WalletPage.jsx').then((m) => ({
+    default: m.WalletPage,
+  }))
+);
+const MySessionsPage = lazy(() =>
+  import('./pages/MySessionsPage.jsx').then((m) => ({
+    default: m.MySessionsPage,
+  }))
+);
+const MentorDeskPage = lazy(() =>
+  import('./pages/MentorDeskPage.jsx').then((m) => ({
+    default: m.MentorDeskPage,
+  }))
+);
+const BookingModal = lazy(() =>
+  import('./components/BookingModal.jsx').then((m) => ({
+    default: m.BookingModal,
+  }))
+);
 
 const VALID_TABS = ['home', 'marketplace', 'wallet', 'sessions', 'mentor'];
 const THEME_STORAGE_KEY = 'skillswap_theme';
@@ -77,11 +99,11 @@ export default function App() {
     }
   }, [theme]);
 
-  const showToast = useCallback((type, message) => {
+  const showToast = useCallback((type, message, action = null) => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
-    setToast({ type, message });
+    setToast({ type, message, action });
     toastTimerRef.current = setTimeout(() => {
       setToast(null);
     }, 5500);
@@ -118,92 +140,122 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const handleSelectTab = (tab) => {
+  const handleSelectTab = useCallback((tab) => {
     setActiveTab(tab);
     window.location.hash = tab;
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  const handleChangeMember = (memberId) => {
+  const handleChangeMember = useCallback((memberId) => {
     setCurrentMemberId(memberId);
     saveSelectedMemberId(memberId);
     setBookingOfferId(null);
-  };
+  }, []);
 
-  const handleToggleTheme = () => {
+  const handleToggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  }, []);
 
-  const applyMutation = (mutator) => {
-    const actionNow = Date.now();
-    setNow(actionNow);
-    const { state: latestState } = loadState(actionNow);
-    const res = mutator(latestState, actionNow);
-    if (!res.ok) {
-      showToast('error', res.message);
+  const handleToggleCollapse = useCallback(() => {
+    setSidebarCollapsed((c) => !c);
+  }, []);
+
+  const applyMutation = useCallback(
+    (mutator, successAction = null) => {
+      const actionNow = Date.now();
+      setNow(actionNow);
+      const { state: latestState } = loadState(actionNow);
+      const res = mutator(latestState, actionNow);
+      if (!res.ok) {
+        showToast('error', res.message);
+        return res;
+      }
+      const saved = saveState(res.newState);
+      if (!saved.ok) {
+        showToast('error', saved.message);
+        return { ok: false, message: saved.message };
+      }
+      setState(res.newState);
+      showToast('success', res.message, successAction);
       return res;
-    }
-    const saved = saveState(res.newState);
-    if (!saved.ok) {
-      showToast('error', saved.message);
-      return { ok: false, message: saved.message };
-    }
-    setState(res.newState);
-    showToast('success', res.message);
-    return res;
-  };
+    },
+    [showToast]
+  );
 
-  const handleConfirmBook = (offerId, slotId) => {
-    return applyMutation((latest, actionNow) =>
-      bookSlot(
-        latest,
-        { learnerId: currentMemberId, offerId, slotId },
-        actionNow
-      )
-    );
-  };
+  const handleConfirmBook = useCallback(
+    (offerId, slotId) => {
+      return applyMutation(
+        (latest, actionNow) =>
+          bookSlot(
+            latest,
+            { learnerId: currentMemberId, offerId, slotId },
+            actionNow
+          ),
+        { label: 'View in My Sessions', onClick: () => handleSelectTab('sessions') }
+      );
+    },
+    [applyMutation, currentMemberId, handleSelectTab]
+  );
 
-  const handleCancelSession = (sessionId) => {
-    applyMutation((latest, actionNow) =>
-      cancelSession(
-        latest,
-        { memberId: currentMemberId, sessionId },
-        actionNow
-      )
-    );
-  };
+  const handleCancelSession = useCallback(
+    (sessionId) => {
+      applyMutation(
+        (latest, actionNow) =>
+          cancelSession(
+            latest,
+            { memberId: currentMemberId, sessionId },
+            actionNow
+          ),
+        { label: 'View Wallet Ledger', onClick: () => handleSelectTab('wallet') }
+      );
+    },
+    [applyMutation, currentMemberId, handleSelectTab]
+  );
 
-  const handleCompleteSession = (sessionId) => {
-    applyMutation((latest, actionNow) =>
-      completeSession(
-        latest,
-        { mentorId: currentMemberId, sessionId },
-        actionNow
-      )
-    );
-  };
+  const handleCompleteSession = useCallback(
+    (sessionId) => {
+      applyMutation(
+        (latest, actionNow) =>
+          completeSession(
+            latest,
+            { mentorId: currentMemberId, sessionId },
+            actionNow
+          ),
+        { label: 'Check Earned Credits', onClick: () => handleSelectTab('wallet') }
+      );
+    },
+    [applyMutation, currentMemberId, handleSelectTab]
+  );
 
-  const handleRateSession = (sessionId, rating) => {
-    applyMutation((latest, actionNow) =>
-      rateSession(
-        latest,
-        { learnerId: currentMemberId, sessionId, rating },
-        actionNow
-      )
-    );
-  };
+  const handleRateSession = useCallback(
+    (sessionId, rating) => {
+      applyMutation((latest, actionNow) =>
+        rateSession(
+          latest,
+          { learnerId: currentMemberId, sessionId, rating },
+          actionNow
+        )
+      );
+    },
+    [applyMutation, currentMemberId]
+  );
 
-  const handleCreateOffer = (offerData) => {
-    return applyMutation((latest, actionNow) =>
-      createOffer(
-        latest,
-        { mentorId: currentMemberId, ...offerData },
-        actionNow
-      )
-    );
-  };
+  const handleCreateOffer = useCallback(
+    (offerData) => {
+      return applyMutation(
+        (latest, actionNow) =>
+          createOffer(
+            latest,
+            { mentorId: currentMemberId, ...offerData },
+            actionNow
+          ),
+        { label: 'View in Marketplace', onClick: () => handleSelectTab('marketplace') }
+      );
+    },
+    [applyMutation, currentMemberId, handleSelectTab]
+  );
 
-  const handleConfirmReset = () => {
+  const handleConfirmReset = useCallback(() => {
     const actionNow = Date.now();
     setNow(actionNow);
     const res = resetState(actionNow);
@@ -215,13 +267,33 @@ export default function App() {
     setState(res.state);
     setBookingOfferId(null);
     showToast('success', res.message);
-  };
+  }, [showToast]);
 
-  const balance = getMemberBalance(state, currentMemberId);
-  const activeBookingCount = getActiveBookingCount(state, currentMemberId);
-  const bookingOffer = bookingOfferId
-    ? state.offers.find((o) => o.id === bookingOfferId) || null
-    : null;
+  const balance = useMemo(
+    () => getMemberBalance(state, currentMemberId),
+    [state, currentMemberId]
+  );
+  const activeBookingCount = useMemo(
+    () => getActiveBookingCount(state, currentMemberId),
+    [state, currentMemberId]
+  );
+  const readyToCompleteCount = useMemo(
+    () =>
+      state.sessions.filter(
+        (s) =>
+          s.mentorId === currentMemberId &&
+          s.status === 'Booked' &&
+          now > s.startAt
+      ).length,
+    [state.sessions, currentMemberId, now]
+  );
+  const bookingOffer = useMemo(
+    () =>
+      bookingOfferId
+        ? state.offers.find((o) => o.id === bookingOfferId) || null
+        : null,
+    [bookingOfferId, state.offers]
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -237,8 +309,9 @@ export default function App() {
           balance={balance}
           offerCount={state.offers.length}
           activeBookingCount={activeBookingCount}
+          readyToCompleteCount={readyToCompleteCount}
           collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          onToggleCollapse={handleToggleCollapse}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           onRequestReset={() => setResetModalOpen(true)}
@@ -258,52 +331,54 @@ export default function App() {
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               >
-                {activeTab === 'home' && (
-                  <HomePage
-                    state={state}
-                    currentMemberId={currentMemberId}
-                    now={now}
-                    onNavigate={handleSelectTab}
-                    onSwitchMember={handleChangeMember}
-                  />
-                )}
+                <Suspense fallback={<PageSkeleton />}>
+                  {activeTab === 'home' && (
+                    <HomePage
+                      state={state}
+                      currentMemberId={currentMemberId}
+                      now={now}
+                      onNavigate={handleSelectTab}
+                      onSwitchMember={handleChangeMember}
+                    />
+                  )}
 
-                {activeTab === 'marketplace' && (
-                  <MarketplacePage
-                    state={state}
-                    currentMemberId={currentMemberId}
-                    now={now}
-                    onSelectOffer={(id) => setBookingOfferId(id)}
-                    onOwnOfferClick={() =>
-                      showToast('error', "You can't book your own offer.")
-                    }
-                  />
-                )}
+                  {activeTab === 'marketplace' && (
+                    <MarketplacePage
+                      state={state}
+                      currentMemberId={currentMemberId}
+                      now={now}
+                      onSelectOffer={(id) => setBookingOfferId(id)}
+                      onOwnOfferClick={() =>
+                        showToast('error', "You can't book your own offer.")
+                      }
+                    />
+                  )}
 
-                {activeTab === 'wallet' && (
-                  <WalletPage state={state} currentMemberId={currentMemberId} />
-                )}
+                  {activeTab === 'wallet' && (
+                    <WalletPage state={state} currentMemberId={currentMemberId} />
+                  )}
 
-                {activeTab === 'sessions' && (
-                  <MySessionsPage
-                    state={state}
-                    currentMemberId={currentMemberId}
-                    now={now}
-                    onCancelSession={handleCancelSession}
-                    onRateSession={handleRateSession}
-                    onBrowseOffers={() => handleSelectTab('marketplace')}
-                  />
-                )}
+                  {activeTab === 'sessions' && (
+                    <MySessionsPage
+                      state={state}
+                      currentMemberId={currentMemberId}
+                      now={now}
+                      onCancelSession={handleCancelSession}
+                      onRateSession={handleRateSession}
+                      onBrowseOffers={() => handleSelectTab('marketplace')}
+                    />
+                  )}
 
-                {activeTab === 'mentor' && (
-                  <MentorDeskPage
-                    state={state}
-                    currentMemberId={currentMemberId}
-                    now={now}
-                    onCreateOffer={handleCreateOffer}
-                    onCompleteSession={handleCompleteSession}
-                  />
-                )}
+                  {activeTab === 'mentor' && (
+                    <MentorDeskPage
+                      state={state}
+                      currentMemberId={currentMemberId}
+                      now={now}
+                      onCreateOffer={handleCreateOffer}
+                      onCompleteSession={handleCompleteSession}
+                    />
+                  )}
+                </Suspense>
               </motion.div>
             </AnimatePresence>
           </main>
@@ -322,20 +397,22 @@ export default function App() {
 
         <AnimatePresence>
           {bookingOffer && (
-            <BookingModal
-              key={bookingOffer.id}
-              offer={bookingOffer}
-              state={state}
-              currentMemberId={currentMemberId}
-              balance={balance}
-              now={now}
-              onConfirmBook={handleConfirmBook}
-              onClose={() => setBookingOfferId(null)}
-              onGoToSessions={() => {
-                setBookingOfferId(null);
-                handleSelectTab('sessions');
-              }}
-            />
+            <Suspense fallback={null}>
+              <BookingModal
+                key={bookingOffer.id}
+                offer={bookingOffer}
+                state={state}
+                currentMemberId={currentMemberId}
+                balance={balance}
+                now={now}
+                onConfirmBook={handleConfirmBook}
+                onClose={() => setBookingOfferId(null)}
+                onGoToSessions={() => {
+                  setBookingOfferId(null);
+                  handleSelectTab('sessions');
+                }}
+              />
+            </Suspense>
           )}
         </AnimatePresence>
 

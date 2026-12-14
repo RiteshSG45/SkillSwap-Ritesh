@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, CalendarDays, Clock, Coins, List, Search, Star, User, X } from 'lucide-react';
+import { Calendar, CalendarDays, CalendarPlus, Clock, Coins, List, Search, Star, User, X } from 'lucide-react';
 import { REFUND_WINDOW_MS } from '../data/constants.js';
+import { downloadSessionIcs } from '../logic/calendar.js';
 import { calculateRefund } from '../logic/rules.js';
 import {
   formatDateTime,
   formatRelativeTime,
-  getMemberById,
-  getOfferById,
 } from '../logic/selectors.js';
 import { ConfirmModal } from '../components/ConfirmModal.jsx';
 import { StatusBadge } from '../components/StatusBadge.jsx';
@@ -50,6 +49,15 @@ export function MySessionsPage({
   const [search, setSearch] = useState('');
   const [cancelTargetId, setCancelTargetId] = useState(null);
 
+  const offerMap = useMemo(
+    () => Object.fromEntries(state.offers.map((o) => [o.id, o])),
+    [state.offers]
+  );
+  const memberMap = useMemo(
+    () => Object.fromEntries(state.members.map((m) => [m.id, m])),
+    [state.members]
+  );
+
   const allLearnerSessions = useMemo(
     () => state.sessions.filter((s) => s.learnerId === currentMemberId),
     [state.sessions, currentMemberId]
@@ -68,7 +76,7 @@ export function MySessionsPage({
     const list = allLearnerSessions.filter((s) => {
       if (statusFilter !== 'All' && s.status !== statusFilter) return false;
       if (q) {
-        const offer = getOfferById(state, s.offerId);
+        const offer = offerMap[s.offerId];
         const hitId = s.id.toLowerCase().includes(q);
         const hitTitle = (offer?.title || '').toLowerCase().includes(q);
         if (!hitId && !hitTitle) return false;
@@ -85,7 +93,7 @@ export function MySessionsPage({
       return b.startAt - a.startAt;
     });
     return list;
-  }, [allLearnerSessions, statusFilter, search, state, now]);
+  }, [allLearnerSessions, statusFilter, search, offerMap, now]);
 
   // Next 7-day calendar grouping (includes Booked sessions as learner or mentor)
   const sevenDaySchedule = useMemo(() => {
@@ -120,7 +128,7 @@ export function MySessionsPage({
   const cancelTarget = cancelTargetId
     ? state.sessions.find((s) => s.id === cancelTargetId)
     : null;
-  const cancelOffer = cancelTarget ? getOfferById(state, cancelTarget.offerId) : null;
+  const cancelOffer = cancelTarget ? offerMap[cancelTarget.offerId] : null;
   const refundPreview = cancelTarget
     ? calculateRefund(cancelTarget.cost, cancelTarget.startAt, now)
     : null;
@@ -189,7 +197,7 @@ export function MySessionsPage({
                 ) : (
                   <div className="space-y-2">
                     {day.items.map((session) => {
-                      const offer = getOfferById(state, session.offerId);
+                      const offer = offerMap[session.offerId];
                       const isTeaching = session.mentorId === currentMemberId;
                       return (
                         <div
@@ -306,8 +314,8 @@ export function MySessionsPage({
             <div className="space-y-3">
               <AnimatePresence>
                 {mySessions.map((session, idx) => {
-                  const offer = getOfferById(state, session.offerId);
-                  const mentor = getMemberById(state, session.mentorId);
+                  const offer = offerMap[session.offerId];
+                  const mentor = memberMap[session.mentorId];
                   const canCancel =
                     session.status === 'Booked' && now < session.startAt;
                   const canRate =
@@ -383,6 +391,24 @@ export function MySessionsPage({
 
                       {/* Actions */}
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {session.status === 'Booked' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadSessionIcs({
+                                session,
+                                offerTitle: offer?.title,
+                                mentorName: mentor?.name,
+                              })
+                            }
+                            title="Add session to your calendar (.ics)"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+                          >
+                            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                            <span>.ics</span>
+                          </button>
+                        )}
+
                         {canCancel && (
                           <button
                             type="button"

@@ -27,7 +27,21 @@ export function Toast({ toast, onDismiss }) {
             ) : (
               <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" aria-hidden="true" />
             )}
-            <p className="text-sm font-medium leading-snug flex-1">{toast.message}</p>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium leading-snug">{toast.message}</p>
+              {toast.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.action.onClick();
+                    onDismiss();
+                  }}
+                  className="mt-1.5 inline-flex items-center text-xs font-bold underline underline-offset-2 text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300"
+                >
+                  {toast.action.label} &rarr;
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={onDismiss}

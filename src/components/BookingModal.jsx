@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, CheckCircle2, Clock, Coins, ShieldCheck, Star, User, X } from 'lucide-react';
+import { AlertCircle, CalendarPlus, CheckCircle2, Clock, Coins, ShieldCheck, Star, User, X } from 'lucide-react';
+import { downloadSessionIcs } from '../logic/calendar.js';
 import { validateBooking } from '../logic/rules.js';
 import {
   formatDateTime,
@@ -264,6 +265,20 @@ export function BookingModal({
         <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
           {confirmedSession ? (
             <>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadSessionIcs({
+                    session: confirmedSession,
+                    offerTitle: offer.title,
+                    mentorName: mentor?.name,
+                  })
+                }
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800"
+              >
+                <CalendarPlus className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span>Add to Calendar</span>
+              </button>
               <button
                 type="button"
                 onClick={onClose}

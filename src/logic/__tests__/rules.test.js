@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedState } from '../../data/seed.js';
+import { buildSessionIcs } from '../calendar.js';
 import {
   bookSlot,
   cancelSession,
@@ -297,5 +298,19 @@ describe('Optional PRD 15.2 Enhancements (Recommendations, Leaderboard, Wallet S
     expect(diyaStats.heldCredits).toBe(6);
     expect(diyaStats.totalSpent).toBe(6);
     expect(diyaStats.totalEarned).toBe(0);
+  });
+
+  it('builds valid RFC 5545 .ics calendar content for a session', () => {
+    const state = createSeedState(T);
+    const session = state.sessions[0];
+    const ics = buildSessionIcs({
+      session,
+      offerTitle: 'JavaScript DOM Workshop',
+      mentorName: 'Aarav Sharma',
+    });
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain(`UID:${session.id}@skillswap.local`);
+    expect(ics).toContain('SUMMARY:SkillSwap: JavaScript DOM Workshop');
+    expect(ics).toContain('END:VCALENDAR');
   });
 });

@@ -5,8 +5,6 @@ import { CATEGORIES, DURATIONS, LEVELS, SLOT_HORIZON_DAYS } from '../data/consta
 import {
   formatDateTime,
   formatRelativeTime,
-  getMemberById,
-  getOfferById,
   getOfferOpenSlots,
   getOfferTakenSlotsCount,
 } from '../logic/selectors.js';
@@ -41,6 +39,15 @@ export function MentorDeskPage({
   const [fieldErrors, setFieldErrors] = useState({});
   const [bookingFilter, setBookingFilter] = useState('all');
   const completingRef = useRef(false);
+
+  const offerMap = useMemo(
+    () => Object.fromEntries(state.offers.map((o) => [o.id, o])),
+    [state.offers]
+  );
+  const memberMap = useMemo(
+    () => Object.fromEntries(state.members.map((m) => [m.id, m])),
+    [state.members]
+  );
 
   const myOffers = useMemo(
     () => state.offers.filter((o) => o.mentorId === currentMemberId),
@@ -550,8 +557,8 @@ export function MentorDeskPage({
         ) : (
           <div className="space-y-3">
             {filteredMentorBookings.map((session, idx) => {
-              const offer = getOfferById(state, session.offerId);
-              const learner = getMemberById(state, session.learnerId);
+              const offer = offerMap[session.offerId];
+              const learner = memberMap[session.learnerId];
               const canShowComplete = session.status === 'Booked';
               const isStarted = now > session.startAt;
 

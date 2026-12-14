@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarCheck,
@@ -34,7 +34,7 @@ function getInitials(name = '') {
     .join('');
 }
 
-export function FloatingSidebar({
+export const FloatingSidebar = memo(function FloatingSidebar({
   activeTab,
   onSelectTab,
   members,
@@ -43,6 +43,7 @@ export function FloatingSidebar({
   balance,
   offerCount = 0,
   activeBookingCount = 0,
+  readyToCompleteCount = 0,
   collapsed,
   onToggleCollapse,
   theme,
@@ -227,6 +228,8 @@ export function FloatingSidebar({
                   ? offerCount
                   : id === 'sessions' && activeBookingCount > 0
                   ? activeBookingCount
+                  : id === 'mentor' && readyToCompleteCount > 0
+                  ? readyToCompleteCount
                   : null;
 
               return (
@@ -564,4 +567,4 @@ export function FloatingSidebar({
       </nav>
     </>
   );
-}
+});

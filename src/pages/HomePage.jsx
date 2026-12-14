@@ -1,3 +1,4 @@
+import { Suspense, lazy, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -27,7 +28,12 @@ import {
   getSystemIntegrity,
 } from '../logic/selectors.js';
 import { OdysseyHeroGraphic } from '../components/OdysseyHeroGraphic.jsx';
-import { WireframeBlueprint } from '../components/WireframeBlueprint.jsx';
+
+const WireframeBlueprint = lazy(() =>
+  import('../components/WireframeBlueprint.jsx').then((m) => ({
+    default: m.WireframeBlueprint,
+  }))
+);
 
 const MODULES = [
   {
@@ -135,12 +141,17 @@ export function HomePage({
   onNavigate,
   onSwitchMember,
 }) {
-  const integrity = getSystemIntegrity(state);
+  const integrity = useMemo(() => getSystemIntegrity(state), [state]);
+  const leaderboard = useMemo(() => getMentorLeaderboard(state), [state]);
   const currentMember = getMemberById(state, currentMemberId);
   const firstName = currentMember?.name?.split(' ')[0] || 'there';
-  const openSlotCount = state.offers.reduce(
-    (sum, o) => sum + getOfferOpenSlots(state, o.id, now).length,
-    0
+  const openSlotCount = useMemo(
+    () =>
+      state.offers.reduce(
+        (sum, o) => sum + getOfferOpenSlots(state, o.id, now).length,
+        0
+      ),
+    [state, now]
   );
 
   return (
@@ -401,7 +412,13 @@ export function HomePage({
       </section>
 
       {/* 4. INTERACTIVE WEBSITE WIREFRAME & ARCHITECTURE BLUEPRINT */}
-      <WireframeBlueprint onNavigate={onNavigate} />
+      <Suspense
+        fallback={
+          <div className="h-72 rounded-3xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse" />
+        }
+      >
+        <WireframeBlueprint onNavigate={onNavigate} />
+      </Suspense>
 
       {/* 5. MEET THE PEER COMMUNITY & TOP MENTORS LEADERBOARD */}
       <section aria-label="Meet the peer community and leaderboard" className="space-y-6">
@@ -431,7 +448,7 @@ export function HomePage({
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-            {getMentorLeaderboard(state).map((row, rank) => (
+            {leaderboard.map((row, rank) => (
               <div
                 key={row.member.id}
                 className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 p-3 flex items-center justify-between gap-2"

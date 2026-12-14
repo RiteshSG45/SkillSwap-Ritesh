@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Calendar,
@@ -43,6 +43,24 @@ export function MarketplacePage({
   const [durationFilter, setDurationFilter] = useState('All');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [sortBy, setSortBy] = useState('cost-asc');
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (
+        e.key === '/' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const memberMap = useMemo(
     () => Object.fromEntries(state.members.map((m) => [m.id, m.name])),
@@ -244,11 +262,12 @@ export function MarketplacePage({
                 aria-hidden="true"
               />
               <input
+                ref={searchInputRef}
                 id="market-search"
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="e.g. Python or Meera..."
+                placeholder="e.g. Python or Meera... (press /)"
                 className="min-h-[44px] w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 pl-9 pr-9 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-emerald-500"
               />
               {search && (
